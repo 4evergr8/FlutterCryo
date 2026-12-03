@@ -10,10 +10,12 @@ environment:
 
 dependencies:
   flutter_launcher_icons: ^0.14.4
+  shared_preferences: ^2.3.3
   flutter:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
+  lpinyin: ^2.0.3
 
 dev_dependencies:
   flutter_test:
