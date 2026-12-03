@@ -31,7 +31,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _reload();
+    _reload(fresh: false);
   }
 
   @override
@@ -42,18 +42,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Apps may have been frozen while the page was in the background. Re-read
+    // the native enable/disable state each time the page becomes visible so
+    // the icons reflect what is actually enabled.
     // Re-arming here rather than only during initState keeps the foreground
     // service start legal: the platform rejects it unless the app is resumed.
-    if (state == AppLifecycleState.resumed && !_loading) _syncFreezePackages();
+    if (state == AppLifecycleState.resumed && !_loading) {
+      _syncFreezePackages();
+      _reload();
+    }
   }
 
   Future<void> _syncFreezePackages() =>
       RootAppService.setFreezePackages(_managedApps.map((a) => a.packageName).toList());
 
-  Future<void> _reload() async {
+  Future<void> _reload({bool fresh = true}) async {
     final managedPackages = await AppStoreService.loadManagedPackages();
     final groups = await AppStoreService.loadGroups();
-    final allApps = await RootAppService.getInstalledApps(useCache: false);
+    final allApps = await RootAppService.getInstalledApps(useCache: !fresh);
     final byPackage = {for (final app in allApps) app.packageName: app};
 
     final managed = <AppInfo>[];
@@ -221,6 +227,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) return const Scaffold(body: ColoredBox(color: Colors.white));
+
     final colorScheme = Theme.of(context).colorScheme;
     final ungroupedApps = _managedApps.where((a) => _groupForPackage(a.packageName) == null).toList();
 
@@ -243,60 +251,58 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       body: Column(
         children: [
           Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _managedApps.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+            child: _managedApps.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.apps, size: 48, color: colorScheme.outline),
+                        const SizedBox(height: 12),
+                        const Text('列表为空，点击右上角添加应用'),
+                      ],
+                    ),
+                  )
+                : ListView(
+                    children: [
+                      for (final group in _groups)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.apps, size: 48, color: colorScheme.outline),
-                            const SizedBox(height: 12),
-                            const Text('列表为空，点击右上角添加应用'),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      group.name,
+                                      style: Theme.of(context).textTheme.titleSmall,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.edit_outlined),
+                                    tooltip: '编辑该组',
+                                    onPressed: () => _openEditGroupScreen(group),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _buildAppGrid(
+                              group.packageNames
+                                  .map((pkg) => _managedApps.firstWhere((a) => a.packageName == pkg))
+                                  .toList(),
+                            ),
                           ],
                         ),
-                      )
-                    : ListView(
-                        children: [
-                          for (final group in _groups)
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          group.name,
-                                          style: Theme.of(context).textTheme.titleSmall,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        icon: const Icon(Icons.edit_outlined),
-                                        tooltip: '编辑该组',
-                                        onPressed: () => _openEditGroupScreen(group),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                _buildAppGrid(
-                                  group.packageNames
-                                      .map((pkg) => _managedApps.firstWhere((a) => a.packageName == pkg))
-                                      .toList(),
-                                ),
-                              ],
-                            ),
-                          if (ungroupedApps.isNotEmpty) ...[
-                            if (_groups.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
-                                child: Text('未分组', style: Theme.of(context).textTheme.titleSmall),
-                              ),
-                            _buildAppGrid(ungroupedApps),
-                          ],
-                        ],
-                      ),
+                      if (ungroupedApps.isNotEmpty) ...[
+                        if (_groups.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+                            child: Text('未分组', style: Theme.of(context).textTheme.titleSmall),
+                          ),
+                        _buildAppGrid(ungroupedApps),
+                      ],
+                    ],
+                  ),
           ),
           SafeArea(
             top: false,
