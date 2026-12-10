@@ -24,7 +24,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<AppInfo> _managedApps = [];
   List<AppGroup> _groups = [];
-  // true until the first app scan finishes; the grid renders empty meanwhile.
   bool _loading = true;
   bool _busy = false;
 
@@ -228,6 +227,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) return const Scaffold(body: ColoredBox(color: Colors.white));
+
     final colorScheme = Theme.of(context).colorScheme;
     final ungroupedApps = _managedApps.where((a) => _groupForPackage(a.packageName) == null).toList();
 
