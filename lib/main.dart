@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 
 import 'screens/home_screen.dart';
 import 'services/app_store_service.dart';
+import 'services/root_app_service.dart';
 import 'theme/theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppStoreService.loadManagedPackages();
   await AppStoreService.loadGroups();
-  // The app scan runs in HomeScreen after the first frame, so the slow
-  // PackageManager queries no longer block startup.
+  await RootAppService.getInstalledApps(useCache: false);
   runApp(const CryoApp());
 }
 
