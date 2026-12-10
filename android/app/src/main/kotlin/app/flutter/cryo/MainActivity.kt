@@ -7,15 +7,34 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
 
 class MainActivity : FlutterActivity() {
     private val channelName = "app.flutter.cryo/apps"
     private val iconSize = 128
+
+    // Scan starts with the Activity, while the launch window is still visible
+    // and the Flutter engine is initializing, so the two overlap. Consumed by
+    // the first channel call; later calls re-scan to refresh enable/disable state.
+    private var preScanned: List<Map<String, Any?>>? = null
+    private val scanReady = CountDownLatch(1)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Thread {
+            try {
+                preScanned = getInstalledApps()
+            } finally {
+                scanReady.countDown()
+            }
+        }.start()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -23,7 +42,9 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "getInstalledApps" -> {
                     Thread {
-                        val apps = getInstalledApps()
+                        scanReady.await()
+                        val apps = preScanned ?: getInstalledApps()
+                        preScanned = null
                         runOnUiThread { result.success(apps) }
                     }.start()
                 }
