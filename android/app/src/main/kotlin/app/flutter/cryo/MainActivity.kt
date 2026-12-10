@@ -137,21 +137,25 @@ class MainActivity : FlutterActivity() {
 
     private fun getInstalledApps(): List<Map<String, Any?>> {
         val pm = packageManager
-        val flags = PackageManager.GET_META_DATA or PackageManager.MATCH_DISABLED_COMPONENTS
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS
         val apps = pm.getInstalledApplications(flags)
+        // One query for every launcher activity instead of one per package:
+        // each queryIntentActivities is a Binder round-trip to PackageManagerService.
+        // Using the raw result (not getLaunchIntentForPackage / resolveActivity)
+        // also avoids the system ResolverActivity placeholder for packages with
+        // several LAUNCHER activities.
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val launcherFlags = PackageManager.MATCH_DISABLED_COMPONENTS or
+            PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS
+        val launcherPackages = pm.queryIntentActivities(launcherIntent, launcherFlags)
+            .mapTo(HashSet<String>()) { it.activityInfo.packageName }
         val list = mutableListOf<Map<String, Any?>>()
         for (appInfo in apps) {
             if (appInfo.packageName == packageName) continue
             val appName = pm.getApplicationLabel(appInfo).toString()
             val isSystemApp = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
             val isDisabled = !appInfo.enabled
-            // queryIntentActivities (not getLaunchIntentForPackage / resolveActivity):
-            // the former ignores disabled components, the latter can return the
-            // system ResolverActivity placeholder when a package has more than
-            // one LAUNCHER activity. Checking the raw query result avoids both.
-            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(appInfo.packageName)
-            val launcherFlags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS
-            val hasLauncher = pm.queryIntentActivities(launcherIntent, launcherFlags).isNotEmpty()
+            val hasLauncher = appInfo.packageName in launcherPackages
             list.add(
                 mapOf(
                     "packageName" to appInfo.packageName,
